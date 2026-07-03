@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nairobi Flood System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<style>
+  :root{
+    --night:#0B121F;
+    --night-2:#141F33;
+    --night-3:#1C2A45;
+    --teal:#22A6AE;
+    --teal-dim:#166268;
+    --amber:#E8A33D;
+    --flood:#C1432E;
+    --watch:#D9C24A;
+    --bone:#EDE6D6;
+    --bone-dim:#A9A08E;
+    --rust:#B8672E;
+    --line: rgba(237,230,214,0.12);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--night);
+    color:var(--bone);
+    font-family:'IBM Plex Sans', sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  .mono{font-family:'IBM Plex Mono', monospace;}
+  h1,h2,h3{font-family:'Space Grotesk', sans-serif; margin:0;}
+  a{color:var(--teal);}
+  img{max-width:100%;}
+
+  /* Background contour texture */
+  .contour-bg{
+    position:fixed; inset:0; z-index:0; opacity:0.16; pointer-events:none;
+    background-image:
+      repeating-radial-gradient(circle at 20% 30%, transparent 0 18px, var(--teal-dim) 18px 19px, transparent 19px 40px),
+      repeating-radial-gradient(circle at 85% 70%, transparent 0 24px, var(--rust) 24px 25px, transparent 25px 55px);
+  }
+
+  header{
+    position:sticky; top:0; z-index:20;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 24px;
+    background:rgba(11,18,31,0.92);
+    backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex; align-items:center; gap:10px;}
+  .brand-mark{
+    width:30px;height:30px;border-radius:50%;
+    background:conic-gradient(var(--teal), var(--amber), var(--flood), var(--teal));
+    flex-shrink:0;
+  }
+  .brand-name{font-weight:700; font-size:1rem; letter-spacing:0.02em;}
+  .brand-sub{font-size:0.68rem; color:var(--bone-dim); font-family:'IBM Plex Mono',monospace; letter-spacing:0.08em;}
+  .status-pill{
+    display:flex; align-items:center; gap:8px;
+    font-family:'IBM Plex Mono', monospace; font-size:0.72rem;
+    padding:6px 12px; border-radius:100px;
+    border:1px solid var(--line); background:var(--night-2);
+  }
+  .dot{width:8px;height:8px;border-radius:50%; background:var(--watch); box-shadow:0 0 8px var(--watch);}
+
+  main{position:relative; z-index:1; max-width:1080px; margin:0 auto; padding:0 24px 80px;}
+
+  /* HERO */
+  .hero{
+    display:grid; grid-template-columns:1.1fr 0.9fr; gap:40px;
+    align-items:center; padding:56px 0 40px; border-bottom:1px solid var(--line);
+  }
+  .eyebrow{font-family:'IBM Plex Mono',monospace; font-size:0.72rem; letter-spacing:0.14em; color:var(--teal); text-transform:uppercase;}
+  .hero h1{font-size:2.6rem; line-height:1.08; margin:10px 0 16px; font-weight:600;}
+  .hero p{color:var(--bone-dim); font-size:1rem; line-height:1.6; max-width:46ch;}
+  .hero-note{
+    margin-top:20px; font-size:0.78rem; color:var(--bone-dim);
+    border-left:2px solid var(--amber); padding-left:12px; line-height:1.5;
+  }
+
+  /* Risk instrument (signature element) */
+  .instrument{position:relative; width:100%; aspect-ratio:1/1; max-width:320px; margin:0 auto;}
+  .ring{position:absolute; inset:0; border-radius:50%; border:1px solid var(--teal-dim); opacity:0.5;}
+  .ring.r2{inset:14%; animation:pulse 3.5s ease-in-out infinite;}
+  .ring.r3{inset:28%; animation:pulse 3.5s ease-in-out infinite 0.6s;}
+  .ring.r4{inset:42%; animation:pulse 3.5s ease-in-out infinite 1.2s;}
+  @keyframes pulse{
+    0%,100%{transform:scale(1); opacity:0.35;}
+    50%{transform:scale(1.04); opacity:0.9;}
+  }
+  .instrument-core{
+    position:absolute; inset:38%; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, var(--night-3), var(--night));
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    border:1px solid var(--line);
+  }
+  .instrument-core .level{font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.5rem; color:var(--watch);}
+  .instrument-core .label{font-family:'IBM Plex Mono',monospace; font-size:0.62rem; color:var(--bone-dim); letter-spacing:0.08em; margin-top:2px;}
+
+  /* Section shell */
+  section{padding:48px 0; border-bottom:1px solid var(--line);}
+  .section-head{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:24px; flex-wrap:wrap; gap:8px;}
+  .section-head h2{font-size:1.3rem; font-weight:600;}
+  .section-head .eyebrow{margin-bottom:0;}
+
+  /* Advisory feed */
+  .advisory-list{display:flex; flex-direction:column; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:8px; overflow:hidden;}
+  .advisory{background:var(--night-2); padding:16px 18px; display:grid; grid-template-columns:90px 1fr auto; gap:16px; align-items:start;}
+  .advisory .tag{
+    font-family:'IBM Plex Mono',monospace; font-size:0.66rem; padding:3px 8px; border-radius:4px;
+    text-align:center; align-self:start; letter-spacing:0.04em; height:fit-content;
+  }
+  .tag.high{background:rgba(193,67,46,0.18); color:var(--flood); border:1px solid rgba(193,67,46,0.4);}
+  .tag.watch{background:rgba(217,194,74,0.18); color:var(--watch); border:1px solid rgba(217,194,74,0.4);}
+  .tag.info{background:rgba(34,166,174,0.18); color:var(--teal); border:1px solid rgba(34,166,174,0.4);}
+  .advisory h4{font-size:0.92rem; font-weight:600; margin-bottom:4px;}
+  .advisory p{font-size:0.84rem; color:var(--bone-dim); line-height:1.5; margin:0;}
+  .advisory time{font-family:'IBM Plex Mono',monospace; font-size:0.68rem; color:var(--bone-dim); white-space:nowrap;}
+  .source-note{font-size:0.76rem; color:var(--bone-dim); margin-top:12px; line-height:1.6;}
+  .source-note a{color:var(--teal);}
+
+  /* Map */
+  #map{height:420px; border-radius:8px; border:1px solid var(--line); filter:saturate(0.85);}
+  .legend{display:flex; gap:18px; flex-wrap:wrap; margin-top:14px; font-size:0.78rem; color:var(--bone-dim);}
+  .legend span{display:inline-flex; align-items:center; gap:6px;}
+  .swatch{width:10px;height:10px;border-radius:50%; display:inline-block;}
+
+  /* Report form */
+  .report-grid{display:grid; grid-template-columns:1fr 1fr; gap:36px;}
+  form{display:flex; flex-direction:column; gap:14px;}
+  label{font-size:0.78rem; color:var(--bone-dim); font-family:'IBM Plex Mono',monospace; letter-spacing:0.02em;}
+  input, textarea, select{
+    background:var(--night-2); border:1px solid var(--line); border-radius:6px;
+    padding:10px 12px; color:var(--bone); font-family:'IBM Plex Sans',sans-serif; font-size:0.9rem;
+  }
+  input:focus, textarea:focus, select:focus{outline:2px solid var(--teal); outline-offset:1px;}
+  textarea{resize:vertical; min-height:70px;}
+  .btn{
+    background:var(--teal); color:var(--night); border:none; border-radius:6px;
+    padding:11px 18px; font-family:'IBM Plex Mono',monospace; font-size:0.8rem; font-weight:500;
+    cursor:pointer; letter-spacing:0.03em; align-self:flex-start;
+  }
+  .btn:hover{background:#2cc0c9;}
+  .btn.ghost{background:transparent; border:1px solid var(--line); color:var(--bone);}
+  .geo-row{display:flex; gap:8px;}
+  .geo-row input{flex:1;}
+
+  .reports-log{display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto; padding-right:4px;}
+  .report-item{background:var(--night-2); border:1px solid var(--line); border-radius:6px; padding:12px 14px;}
+  .report-item .meta{font-family:'IBM Plex Mono',monospace; font-size:0.66rem; color:var(--bone-dim); margin-top:6px;}
+  .empty{color:var(--bone-dim); font-size:0.84rem; font-style:italic;}
+
+  /* Safety tips */
+  .tips-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px;}
+  .tip{background:var(--night-2); border:1px solid var(--line); border-radius:8px; padding:16px;}
+  .tip h4{font-size:0.9rem; margin-bottom:6px; color:var(--amber);}
+  .tip p{font-size:0.82rem; color:var(--bone-dim); line-height:1.5; margin:0;}
+
+  /* Contacts */
+  .contacts{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px;}
+  .contact{background:var(--night-2); border:1px solid var(--line); border-radius:8px; padding:16px; display:flex; flex-direction:column; gap:4px;}
+  .contact .who{font-size:0.9rem; font-weight:600;}
+  .contact .num{font-family:'IBM Plex Mono',monospace; color:var(--teal); font-size:1rem;}
+  .contact .what{font-size:0.78rem; color:var(--bone-dim);}
+
+  footer{padding:32px 0 12px; font-size:0.76rem; color:var(--bone-dim); line-height:1.6;}
+
+  @media (max-width:760px){
+    .hero{grid-template-columns:1fr; padding-top:36px;}
+    .hero h1{font-size:2rem;}
+    .report-grid{grid-template-columns:1fr;}
+    .advisory{grid-template-columns:70px 1fr; grid-template-rows:auto auto;}
+    .advisory time{grid-column:2; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .ring{animation:none !important;}
+  }
+</style>
+</head>
+<body>
+<div class="contour-bg"></div>
+
+<header>
+  <div class="brand">
+    <div class="brand-mark"></div>
+    <div>
+      <div class="brand-name">NAIROBI FLOOD SYSTEM</div>
+      <div class="brand-sub">CITIZEN ADVISORY &amp; MAPPING</div>
+    </div>
+  </div>
+  <div class="status-pill"><span class="dot"></span> WATCH &mdash; NAIROBI COUNTY</div>
+</header>
+
+<main>
+
+  <section class="hero" style="border-bottom:1px solid var(--line);">
+    <div>
+      <div class="eyebrow">Community flood awareness</div>
+      <h1>Know the risk before the water rises.</h1>
+      <p>A single place for Nairobi residents to check current flood advisories, see which areas are prone to flooding, report what they're seeing on the ground, and find the right number to call.</p>
+      <div class="hero-note">This board is informational, not a live sensor feed &mdash; advisories are curated from KMD bulletins and verified reports. See "About this data" below.</div>
+    </div>
+    <div class="instrument">
+      <div class="ring r2"></div>
+      <div class="ring r3"></div>
+      <div class="ring r4"></div>
+      <div class="instrument-core">
+        <div class="level">WATCH</div>
+        <div class="label">RISK LEVEL</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Advisories</div>
+        <h2>Current bulletins</h2>
+      </div>
+    </div>
+    <div class="advisory-list" id="advisoryList"></div>
+    <div class="source-note">Sourced from Kenya Meteorological Department Heavy Rainfall Advisories and Kenya Red Cross updates, entered manually. Check <a href="https://meteo.go.ke/weather-warnings/heavy-rainfall/" target="_blank" rel="noopener">meteo.go.ke</a> directly for the official, most current advisory.</div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Flood-prone zones</div>
+        <h2>Map of known risk areas</h2>
+      </div>
+    </div>
+    <div id="map"></div>
+    <div class="legend">
+      <span><span class="swatch" style="background:var(--flood)"></span> High risk &mdash; river-adjacent, low-lying</span>
+      <span><span class="swatch" style="background:var(--watch)"></span> Watch &mdash; flash-flood prone during heavy rain</span>
+      <span><span class="swatch" style="background:var(--teal)"></span> Community report</span>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Ground truth</div>
+        <h2>Report flooding near you</h2>
+      </div>
+    </div>
+    <div class="report-grid">
+      <form id="reportForm">
+        <div>
+          <label for="area">Area / landmark</label>
+          <input id="area" type="text" placeholder="e.g. Mukuru kwa Njenga, near the footbridge" required>
+        </div>
+        <div class="geo-row">
+          <div style="flex:1;">
+            <label for="coords">Coordinates (optional)</label>
+            <input id="coords" type="text" placeholder="lat, lng">
+          </div>
+          <button type="button" class="btn ghost" id="useLocation" style="margin-top:22px;">Use my location</button>
+        </div>
+        <div>
+          <label for="severity">Severity</label>
+          <select id="severity">
+            <option value="watch">Rising water, passable with care</option>
+            <option value="high">Impassable / vehicles or homes affected</option>
+          </select>
+        </div>
+        <div>
+          <label for="desc">What are you seeing?</label>
+          <textarea id="desc" placeholder="Road/river/drainage conditions, anyone stranded, etc." required></textarea>
+        </div>
+        <button type="submit" class="btn">Submit report</button>
+      </form>
+      <div>
+        <label style="margin-bottom:10px; display:block;">Recent community reports</label>
+        <div class="reports-log" id="reportsLog">
+          <div class="empty">No reports yet this session. Submitted reports appear here and on the map.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Preparedness</div>
+        <h2>Safety guidelines</h2>
+      </div>
+    </div>
+    <div class="tips-grid">
+      <div class="tip"><h4>Never cross moving water</h4><p>15cm of fast-moving water can knock you down; 30cm can move a car. Turn around, don't drown.</p></div>
+      <div class="tip"><h4>Stay off flooded roads at night</h4><p>Depth and road damage are hard to judge in the dark, especially on Mombasa Road and Outer Ring.</p></div>
+      <div class="tip"><h4>Avoid downed power lines</h4><p>Water conducts electricity. Treat any submerged cable as live and stay well clear.</p></div>
+      <div class="tip"><h4>Keep valuables elevated</h4><p>In river-adjacent homes, move documents, electronics, and food stores off the floor before heavy rain peaks.</p></div>
+      <div class="tip"><h4>Have an exit route in mind</h4><p>Know the nearest higher ground and a route to it that doesn't cross a river or low underpass.</p></div>
+      <div class="tip"><h4>Check on neighbours</h4><p>Elderly residents and people with mobility challenges are most at risk during flash floods.</p></div>
+    </div>
+  </section>
+
+  <section style="border-bottom:none;">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Get help</div>
+        <h2>Emergency contacts</h2>
+      </div>
+    </div>
+    <div class="contacts">
+      <div class="contact"><div class="who">Kenya Red Cross</div><div class="num">1199</div><div class="what">Emergency response &amp; rescue, toll-free</div></div>
+      <div class="contact"><div class="who">National Police</div><div class="num">999 / 112</div><div class="what">General emergencies</div></div>
+      <div class="contact"><div class="who">National Disaster Ops Centre</div><div class="num">020 2214181</div><div class="what">NDMU / disaster coordination</div></div>
+      <div class="contact"><div class="who">Kenya Met Department</div><div class="num">meteo.go.ke</div><div class="what">Official advisories &amp; forecasts</div></div>
+    </div>
+  </section>
+
+  <footer>
+    <strong>About this data:</strong> Advisory text and flood-zone boundaries on this prototype are illustrative, compiled from public KMD bulletins, historical flood reporting, and the Kenya Water Master Plan's flood-prone area list. They are not a substitute for official KMD or Red Cross alerts, and zone boundaries need ground validation before this is used for real decisions. Community reports in this demo are stored in memory for this session only and are not shared with anyone.
+  </footer>
+
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  // ---- Sample advisory data (would be replaced by a manually-updated JSON or CMS feed) ----
+  const advisories = [
+    { tag:'watch', label:'Heavy Rainfall Advisory', time:'Today, 06:40', text:'KMD forecasts rainfall exceeding 20mm/24h over the Central Highlands and Nairobi through the week. Flash flooding possible in low-lying and river-adjacent areas.' },
+    { tag:'info', label:'River levels', time:'Yesterday, 18:00', text:'Nairobi River levels elevated but within banks at Museum Hill and Globe Cinema gauging points as of last check.' },
+    { tag:'high', label:'Road closure', time:'2 days ago', text:'Sections of Mombasa Road near the South B roundabout experienced standing water during peak rainfall; motorists advised to use alternate routes during storms.' },
+  ];
+  const advisoryList = document.getElementById('advisoryList');
+  advisories.forEach(a=>{
+    const el = document.createElement('div');
+    el.className = 'advisory';
+    el.innerHTML = `
+      <span class="tag ${a.tag}">${a.tag.toUpperCase()}</span>
+      <div>
+        <h4>${a.label}</h4>
+        <p>${a.text}</p>
+      </div>
+      <time>${a.time}</time>
+    `;
+    advisoryList.appendChild(el);
+  });
+
+  // ---- Map ----
+  const map = L.map('map', { scrollWheelZoom:false }).setView([-1.2955, 36.8320], 11.3);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    subdomains: 'abcd', maxZoom: 19
+  }).addTo(map);
+
+  const zones = [
+    { name:'Mathare (Mathare River)', lat:-1.2596, lng:36.8583, risk:'high', note:'Dense riverside settlement, frequent flash flooding.' },
+    { name:'Mukuru kwa Njenga', lat:-1.3095, lng:36.8735, risk:'high', note:'Low-lying, Ngong River corridor.' },
+    { name:'Kibera (Motoine / Ngong River)', lat:-1.3133, lng:36.7820, risk:'high', note:'River-adjacent structures at risk during peak flow.' },
+    { name:'South B / South C', lat:-1.3180, lng:36.8280, risk:'watch', note:'Drainage overwhelmed during heavy storms.' },
+    { name:'Industrial Area', lat:-1.3010, lng:36.8450, risk:'watch', note:'Ngong River passes through; road flooding common.' },
+    { name:'Eastleigh', lat:-1.2740, lng:36.8490, risk:'watch', note:'Poor drainage infrastructure, ponding in heavy rain.' },
+    { name:'Mombasa Rd / South B Roundabout', lat:-1.3050, lng:36.8360, risk:'high', note:'Known blackspot for standing water on the highway.' },
+    { name:'Njiru / Kayole (river confluence)', lat:-1.2740, lng:36.9000, risk:'watch', note:'Near Nairobi & Ruaraka river confluence.' },
+  ];
+  const riskColor = { high:'#C1432E', watch:'#D9C24A' };
+  zones.forEach(z=>{
+    L.circleMarker([z.lat,z.lng], {
+      radius:9, color:riskColor[z.risk], fillColor:riskColor[z.risk], fillOpacity:0.55, weight:1.5
+    }).addTo(map).bindPopup(`<strong>${z.name}</strong><br>${z.note}`);
+  });
+
+  // ---- Community reports (in-memory only, no persistence) ----
+  const reportsLog = document.getElementById('reportsLog');
+  const form = document.getElementById('reportForm');
+  let reportCount = 0;
+
+  document.getElementById('useLocation').addEventListener('click', ()=>{
+    if(!navigator.geolocation){ alert('Location not available on this device.'); return; }
+    navigator.geolocation.getCurrentPosition(pos=>{
+      document.getElementById('coords').value = `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
+    }, ()=> alert('Could not get your location.'));
+  });
+
+  form.addEventListener('submit', e=>{
+    e.preventDefault();
+    const area = document.getElementById('area').value.trim();
+    const coords = document.getElementById('coords').value.trim();
+    const severity = document.getElementById('severity').value;
+    const desc = document.getElementById('desc').value.trim();
+    if(!area || !desc) return;
+
+    if(reportCount === 0){ reportsLog.innerHTML = ''; }
+    reportCount++;
+
+    const item = document.createElement('div');
+    item.className = 'report-item';
+    item.innerHTML = `
+      <div><strong>${area}</strong></div>
+      <p style="font-size:0.83rem;color:var(--bone-dim);margin:4px 0 0;">${desc}</p>
+      <div class="meta">${severity.toUpperCase()} &middot; just now ${coords ? '&middot; ' + coords : ''}</div>
+    `;
+    reportsLog.prepend(item);
+
+    if(coords){
+      const parts = coords.split(',').map(s=>parseFloat(s.trim()));
+      if(parts.length===2 && !isNaN(parts[0]) && !isNaN(parts[1])){
+        L.circleMarker(parts, { radius:8, color:'#22A6AE', fillColor:'#22A6AE', fillOpacity:0.7, weight:1.5 })
+          .addTo(map).bindPopup(`<strong>Community report</strong><br>${area}<br>${desc}`).openPopup();
+        map.panTo(parts);
+      }
+    }
+    form.reset();
+  });
+</script>
+</body>
+</html>
